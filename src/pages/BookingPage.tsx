@@ -22,16 +22,59 @@ export default function BookingPage() {
   const [tripType, setTripType] = useState<"local" | "international" | "">("")
   const [specialReqs, setSpecialReqs] = useState<string[]>([])
   const [submitted, setSubmitted] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState("")
 
   const toggleReq = (req: string) =>
     setSpecialReqs((prev) =>
       prev.includes(req) ? prev.filter((r) => r !== req) : [...prev, req]
     )
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    setSubmitted(true)
-    window.scrollTo({ top: 0, behavior: "smooth" })
+    if (sending) return
+    setError("")
+
+    // Read the form before any await, since the event is gone afterwards
+    const f = new FormData(e.currentTarget)
+    const get = (k: string) => String(f.get(k) ?? "").trim()
+
+    const payload = {
+      website: get("website"), // hidden spam trap, real visitors leave it empty
+      name: get("name"),
+      email: get("email"),
+      phone: get("phone"),
+      destination: get("destination"),
+      travelDate: get("travelDate"),
+      "Trip type": tripType === "local" ? "Local / Domestic" : tripType === "international" ? "International" : "",
+      "Service": get("service"),
+      "Group size": get("groupSize"),
+      "Budget per person": get("budget"),
+      "Viber or WhatsApp": get("viber"),
+      "How they found us": get("referral"),
+      "Special requirements": specialReqs.join(", "),
+      "Remarks": get("remarks"),
+    }
+
+    setSending(true)
+    try {
+      const res = await fetch("/api/booking", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setError(data.error ?? "Something went wrong. Please try again, or contact us directly.")
+        return
+      }
+      setSubmitted(true)
+      window.scrollTo({ top: 0, behavior: "smooth" })
+    } catch {
+      setError("We couldn't reach the server. Please check your connection and try again.")
+    } finally {
+      setSending(false)
+    }
   }
 
   if (submitted) {
@@ -50,7 +93,11 @@ export default function BookingPage() {
             Thank you for reaching out. Our travel specialist will contact you within 24 hours to discuss your perfect trip.
           </p>
           <div style={{ animation: "fadeUp 0.5s 0.6s ease-out both" }}>
-            <button onClick={() => setSubmitted(false)} className="px-8 py-3 rounded-full font-semibold text-white transition-all hover:scale-105" style={{ background: "rgba(254,254,254,0.2)", border: "2px solid rgba(254,254,254,0.5)" }}>
+            <button
+              onClick={() => { setSubmitted(false); setTripType(""); setSpecialReqs([]); setError("") }}
+              className="px-8 py-3 rounded-full font-semibold text-white transition-all hover:scale-105"
+              style={{ background: "rgba(254,254,254,0.2)", border: "2px solid rgba(254,254,254,0.5)" }}
+            >
               Submit Another Inquiry
             </button>
           </div>
@@ -77,6 +124,14 @@ export default function BookingPage() {
         <Reveal>
           <form onSubmit={handleSubmit} className="space-y-10">
 
+            {/* Hidden spam trap: people never see this, bots tend to fill it in */}
+            <div aria-hidden="true" style={{ position: "absolute", left: "-10000px", width: "1px", height: "1px", overflow: "hidden" }}>
+              <label>
+                Leave this field empty
+                <input type="text" name="website" tabIndex={-1} autoComplete="off" />
+              </label>
+            </div>
+
             {/* ── 1. Destination ─────────────────────────────────── */}
             <div className="rounded-2xl p-7 shadow-sm" style={{ background: "#FEFEFE", border: "1px solid rgba(0,146,206,0.15)" }}>
               <h3 className="text-lg font-bold mb-1" style={{ color: "#023785", fontFamily: "'DM Serif Display', serif" }}>Where would you like to go?</h3>
@@ -100,14 +155,14 @@ export default function BookingPage() {
               </div>
 
               <label className="block text-sm font-semibold mb-2" style={{ color: "#023785" }}>Please specify the location</label>
-              <input type="text" placeholder="e.g. Palawan, Philippines or Tokyo, Japan" required className="form-field w-full px-4 py-3 rounded-xl border text-sm transition-all" style={fs} />
+              <input type="text" name="destination" maxLength={120} placeholder="e.g. Palawan, Philippines or Tokyo, Japan" required className="form-field w-full px-4 py-3 rounded-xl border text-sm transition-all" style={fs} />
             </div>
 
             {/* ── 2. Service ─────────────────────────────────────── */}
             <div className="rounded-2xl p-7 shadow-sm" style={{ background: "#FEFEFE", border: "1px solid rgba(0,146,206,0.15)" }}>
               <h3 className="text-lg font-bold mb-1" style={{ color: "#023785", fontFamily: "'DM Serif Display', serif" }}>Which service are you interested in?</h3>
               <p className="text-xs text-slate-400 mb-4 uppercase tracking-widest">Service type</p>
-              <select required className="form-field w-full px-4 py-3 rounded-xl border text-sm transition-all" style={fs}>
+              <select name="service" required className="form-field w-full px-4 py-3 rounded-xl border text-sm transition-all" style={fs}>
                 <option value="">— Select a service —</option>
                 <option>Solo Travel</option>
                 <option>2–10 Pax Small Group Custom Travel</option>
@@ -122,7 +177,7 @@ export default function BookingPage() {
             <div className="rounded-2xl p-7 shadow-sm" style={{ background: "#FEFEFE", border: "1px solid rgba(0,146,206,0.15)" }}>
               <h3 className="text-lg font-bold mb-1" style={{ color: "#023785", fontFamily: "'DM Serif Display', serif" }}>Estimated Group Size (Pax)</h3>
               <p className="text-xs text-slate-400 mb-4 uppercase tracking-widest">Number of travelers</p>
-              <select required className="form-field w-full px-4 py-3 rounded-xl border text-sm transition-all" style={fs}>
+              <select name="groupSize" required className="form-field w-full px-4 py-3 rounded-xl border text-sm transition-all" style={fs}>
                 <option value="">— Select group size —</option>
                 <option>2–4 pax</option>
                 <option>5–8 pax</option>
@@ -160,7 +215,7 @@ export default function BookingPage() {
             <div className="rounded-2xl p-7 shadow-sm" style={{ background: "#FEFEFE", border: "1px solid rgba(0,146,206,0.15)" }}>
               <h3 className="text-lg font-bold mb-1" style={{ color: "#023785", fontFamily: "'DM Serif Display', serif" }}>Estimated Budget Per Person (PHP)</h3>
               <p className="text-xs text-slate-400 mb-4 uppercase tracking-widest">Per person budget range</p>
-              <select required className="form-field w-full px-4 py-3 rounded-xl border text-sm transition-all" style={fs}>
+              <select name="budget" required className="form-field w-full px-4 py-3 rounded-xl border text-sm transition-all" style={fs}>
                 <option value="">— Select budget range —</option>
                 <option>₱1,500 – ₱2,500</option>
                 <option>₱2,500 – ₱3,500</option>
@@ -183,28 +238,28 @@ export default function BookingPage() {
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-semibold mb-2" style={{ color: "#023785" }}>Name</label>
-                  <input type="text" placeholder="Your full name" required className="form-field w-full px-4 py-3 rounded-xl border text-sm transition-all" style={fs} />
+                  <input type="text" name="name" maxLength={100} autoComplete="name" placeholder="Your full name" required className="form-field w-full px-4 py-3 rounded-xl border text-sm transition-all" style={fs} />
                 </div>
 
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-semibold mb-2" style={{ color: "#023785" }}>Contact Number</label>
-                    <input type="tel" placeholder="+63 9XX XXX XXXX" required className="form-field w-full px-4 py-3 rounded-xl border text-sm transition-all" style={fs} />
+                    <input type="tel" name="phone" maxLength={40} autoComplete="tel" placeholder="+63 9XX XXX XXXX" required className="form-field w-full px-4 py-3 rounded-xl border text-sm transition-all" style={fs} />
                   </div>
                   <div>
                     <label className="block text-sm font-semibold mb-2" style={{ color: "#023785" }}>Viber / WhatsApp</label>
-                    <input type="tel" placeholder="+63 9XX XXX XXXX" className="form-field w-full px-4 py-3 rounded-xl border text-sm transition-all" style={fs} />
+                    <input type="tel" name="viber" maxLength={40} placeholder="+63 9XX XXX XXXX" className="form-field w-full px-4 py-3 rounded-xl border text-sm transition-all" style={fs} />
                   </div>
                 </div>
 
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-semibold mb-2" style={{ color: "#023785" }}>Email Address</label>
-                    <input type="email" placeholder="you@example.com" required className="form-field w-full px-4 py-3 rounded-xl border text-sm transition-all" style={fs} />
+                    <input type="email" name="email" maxLength={254} autoComplete="email" placeholder="you@example.com" required className="form-field w-full px-4 py-3 rounded-xl border text-sm transition-all" style={fs} />
                   </div>
                   <div>
                     <label className="block text-sm font-semibold mb-2" style={{ color: "#023785" }}>Travel Date</label>
-                    <input type="date" required className="form-field w-full px-4 py-3 rounded-xl border text-sm transition-all" style={fs} />
+                    <input type="date" name="travelDate" required className="form-field w-full px-4 py-3 rounded-xl border text-sm transition-all" style={fs} />
                   </div>
                 </div>
               </div>
@@ -214,7 +269,7 @@ export default function BookingPage() {
             <div className="rounded-2xl p-7 shadow-sm" style={{ background: "#FEFEFE", border: "1px solid rgba(0,146,206,0.15)" }}>
               <h3 className="text-lg font-bold mb-1" style={{ color: "#023785", fontFamily: "'DM Serif Display', serif" }}>How did you find World Viewcation Travel &amp; Tours?</h3>
               <p className="text-xs text-slate-400 mb-4 uppercase tracking-widest">Referral source</p>
-              <select required className="form-field w-full px-4 py-3 rounded-xl border text-sm transition-all" style={fs}>
+              <select name="referral" required className="form-field w-full px-4 py-3 rounded-xl border text-sm transition-all" style={fs}>
                 <option value="">— Select one —</option>
                 <option>Facebook</option>
                 <option>Instagram</option>
@@ -232,7 +287,9 @@ export default function BookingPage() {
               <h3 className="text-lg font-bold mb-1" style={{ color: "#023785", fontFamily: "'DM Serif Display', serif" }}>Remarks</h3>
               <p className="text-xs text-slate-400 mb-4 uppercase tracking-widest">Additional details, special requests, or notes</p>
               <textarea
+                name="remarks"
                 rows={5}
+                maxLength={2000}
                 placeholder="Add any additional details about your trip, special requirements selected above, dietary specifics, preferred hotel areas, promo that you want to avail, or anything else you'd like us to know..."
                 className="form-field w-full px-4 py-3 rounded-xl border text-sm transition-all"
                 style={{ ...fs, resize: "vertical", minHeight: "120px" }}
@@ -240,12 +297,19 @@ export default function BookingPage() {
             </div>
 
             {/* ── Submit ─────────────────────────────────────────── */}
+            {error && (
+              <div role="alert" className="rounded-xl px-4 py-3 text-sm" style={{ background: "#fef2f2", border: "1px solid #fecaca", color: "#b91c1c" }}>
+                {error}
+              </div>
+            )}
+
             <button
               type="submit"
-              className="w-full py-5 rounded-2xl font-bold text-white text-lg transition-all duration-300 hover:scale-[1.02] hover:shadow-xl"
+              disabled={sending}
+              className="w-full py-5 rounded-2xl font-bold text-white text-lg transition-all duration-300 hover:scale-[1.02] hover:shadow-xl disabled:opacity-70 disabled:cursor-not-allowed disabled:hover:scale-100"
               style={{ background: "linear-gradient(90deg, #0092CE, #023785)" }}
             >
-              Submit Inquiry
+              {sending ? "Sending…" : "Submit Inquiry"}
             </button>
 
           </form>
